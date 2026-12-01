@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %} FinTrack {% endblock %}</title>
+</head>
+<body>
+    <header>
+        <nav>
+            {% if request.endpoint != 'main.index' %}
+                <a href="{{ url_for('main.index') }}">Back to menu</a>
+            {% endif %}
+            {% if request.endpoint != 'main.about' %}
+                <a href="{{ url_for('main.about') }}">Information</a>
+            {% endif %}
+        </nav>
+    </header>
+
+    <main>
+        {% block content %} FinTrack {% endblock %}
+    </main>
+</body>
+</html>
