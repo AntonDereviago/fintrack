@@ -1,9 +1,10 @@
-from flask import Blueprint, request, current_app
+from flask import Blueprint, request, current_app, session as flask_session
 
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy import select
 
-from werkzeug.security import generate_password_hash
+from werkzeug.security import generate_password_hash, check_password_hash
 from fintrack.models import User
 
 
@@ -85,3 +86,65 @@ def register():
         'email': user.email,
         'nickname': user.nickname 
     }, 201
+
+
+@auth.post('/login')
+def login():
+    data_login = request.get_json(silent=True)
+
+    if not isinstance(data_login, dict):
+        return {"error": "Invalid JSON body"}, 400
+
+    email = data_login.get('email')
+    password = data_login.get('password')
+
+    if (
+        not isinstance(email,str)
+        or not email.strip()
+        or not isinstance(password,str)
+        or not password.strip()
+    ):
+        return {"error": "Email and password are required"}, 400
+
+
+    email = email.strip()
+
+    engine = current_app.extensions["sqlalchemy_engine"]
+
+    with Session(engine, expire_on_commit=False) as session:
+        stmt = select(User).where(User.email == email)
+        user = session.scalar(stmt)
+        if user is None:
+            return {'error': 'Invalid email or password'}, 401
+        password_check = check_password_hash(user.password_hash, password)
+        if not password_check:
+            return {'error': 'Invalid email or password'}, 401
+        flask_session.clear()
+        flask_session['user_id'] = user.id 
+    return {
+        'id': user.id, 
+        'email': user.email
+    }  
+
+@auth.get('/me')
+def me():
+    user_id = flask_session.get("user_id")
+    if not user_id:
+        return {'error': 'No user'}, 401
+    
+    engine = current_app.extensions["sqlalchemy_engine"]
+
+    with Session(engine) as session:
+        user = session.get(User, user_id)
+        if user is None:
+            return {'error': 'No user'}, 401
+        return {
+            'id': user.id,
+            'email': user.email,
+            'nickname': user.nickname
+        }
+
+@auth.post('/logout')
+def logout():
+    flask_session.clear()
+    return {'message': 'Logged out successfully'}, 200
