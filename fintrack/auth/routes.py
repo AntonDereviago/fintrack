@@ -1,4 +1,4 @@
-from flask import Blueprint, request, current_app, session as flask_session
+from flask import Blueprint, request, current_app
 
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
@@ -6,6 +6,9 @@ from sqlalchemy import select
 
 from werkzeug.security import generate_password_hash, check_password_hash
 from fintrack.models import User
+
+from flask_jwt_extended import create_access_token, create_refresh_token
+from flask_jwt_extended import jwt_required, get_jwt_identity
 
 
 auth = Blueprint("auth", __name__, url_prefix="/api/auth")
@@ -119,16 +122,17 @@ def login():
         password_check = check_password_hash(user.password_hash, password)
         if not password_check:
             return {'error': 'Invalid email or password'}, 401
-        flask_session.clear()
-        flask_session['user_id'] = user.id 
+        access_token = create_access_token(identity=str(user.id))
+        refresh_token = create_refresh_token(identity=str(user.id)) 
     return {
-        'id': user.id, 
-        'email': user.email
-    }  
+        "access_token": access_token,
+        "refresh_token": refresh_token
+    }, 200  
 
 @auth.get('/me')
+@jwt_required()
 def me():
-    user_id = flask_session.get("user_id")
+    user_id = int(get_jwt_identity())
     if not user_id:
         return {'error': 'No user'}, 401
     
@@ -144,7 +148,12 @@ def me():
             'nickname': user.nickname
         }
 
-@auth.post('/logout')
-def logout():
-    flask_session.clear()
-    return {'message': 'Logged out successfully'}, 200
+@auth.post('/refresh')
+@jwt_required(refresh=True)
+def refresh():
+    user_id = get_jwt_identity()
+    access_token = create_access_token(identity=user_id)
+
+    return {
+        "access_token": access_token
+    }, 200
